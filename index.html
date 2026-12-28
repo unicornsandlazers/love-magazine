@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Love Magazine</title>
+<meta name="claude:search" content="Event website for Love Magazine, an evening of six ten-minute talks. Visitors read the programme, propose a talk and reserve a seat in a rotatable 3D model of the hall with a sofa, chairs, stairs and balcony, including the view from each seat. Light, airy look in white and grey with black and one steel blue accent. Design preview with sample data.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="preview" class="preview" hidden>
+  <span>Design preview with sample data</span>
+  <div role="group" aria-label="Preview state">
+    <button data-demo="half" aria-pressed="true">Partly booked</button>
+    <button data-demo="empty" aria-pressed="false">Just opened</button>
+    <button data-demo="full" aria-pressed="false">Fully booked</button>
+  </div>
+</div>
+
+<header class="hero">
+  <h1>Love Magazine</h1>
+  <div class="intro">
+    <div>
+      <p class="lead">Six friends each get ten minutes, a TV screen and a living room full of people to talk about something they love.</p>
+      <p class="cta"><a class="btn" href="#hall">Pick a seat</a><a class="btn line" href="#talks" id="heroTalk">Give a talk</a></p>
+    </div>
+    <div>
+      <p class="when"><strong id="date"></strong><span>Doors open at <span id="time"></span>, in a living room</span></p>
+    <details>
+      <summary>What is this evening?</summary>
+      <p>Love Magazine borrows the format of the big live talk shows and moves it into a private home. There are six talks a night, ten minutes each.</p>
+      <p>The subject is whatever the speaker lives for: a journey, a job, a hobby, a question they can't put down. You don't need to be an expert or a practised speaker.</p>
+      <p>Entry is by reservation, one seat per person. The address comes with your confirmation email.</p>
+    </details>
+    </div>
+  </div>
+</header>
+
+<main>
+<section id="talks" class="talks">
+  <div class="head"><h2>Programme</h2><p id="talkNote"></p></div>
+  <ol id="slots"></ol>
+</section>
+
+<section id="hall" class="hall">
+  <div class="head"><h2>Seating</h2><p id="hallNote" aria-live="polite"></p></div>
+  <div id="speakerBar" class="speakerbar" hidden>
+    <span>Final step: choose your own seat for the evening.</span>
+    <button class="btn line" id="speakerBack">Back to my talk</button>
+  </div>
+  <div class="plan">
+    <div class="card mapcard">
+    <div id="stage" class="stage">
+      <canvas id="map" aria-label="3D model of the hall. The same seats are in the list next to it."></canvas>
+      <p id="wait" class="wait">Loading the hall</p>
+      <p id="viewName" class="view" hidden></p>
+      <div id="orbit" class="tools orbit" role="group" aria-label="Move the view">
+        <button data-do="left" aria-label="Turn left"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button>
+        <button data-do="right" aria-label="Turn right"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>
+        <button data-do="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
+        <button data-do="out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+        <button data-do="home">Reset</button>
+      </div>
+      <div class="tools seatview"><button id="leave" hidden>Back to the hall</button></div>
+    </div>
+    <ul class="key"><li><i class="free"></i>Available</li><li><i class="taken"></i>Taken</li><li><i class="held"></i>Not open yet</li><li><i class="on"></i>Selected</li></ul>
+    </div>
+    <aside>
+      <div id="panel" class="card ticket" aria-live="polite"></div>
+      <div class="card"><p class="cap">Taken so far</p><p class="big" id="booked"></p><p class="cap" id="total"></p><div class="bar"><i id="bar"></i></div>
+      <dl id="sections"></dl></div>
+    </aside>
+  </div>
+</section>
+</main>
+
+<footer><strong>Love Magazine</strong><p>If your plans change, please cancel using the link in your confirmation email so that your seat can go to someone else.</p></footer>
+
+<dialog id="seatDlg" aria-labelledby="seatTitle">
+  <form id="seatForm">
+    <h3 id="seatTitle"></h3>
+    <label for="gName">Your name</label><input id="gName" required maxlength="80" autocomplete="name">
+    <label for="gMail">Email</label><input id="gMail" type="email" required maxlength="120" autocomplete="email">
+    <p class="small">We use your email for the confirmation and one reminder the day before. The plan only shows the seat as taken, never your name.</p>
+    <p class="error" id="seatError" role="alert" hidden></p>
+    <div class="row"><button class="btn">Reserve seat</button><button type="button" class="btn line" data-close>Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="talkDlg" aria-labelledby="talkTitle">
+  <form id="talkForm">
+    <h3 id="talkTitle">Give a talk</h3>
+    <fieldset>
+      <legend>Public</legend><p class="small">Shown in the programme once your talk is approved.</p>
+      <label for="tTitle">Title of your talk</label><input id="tTitle" required maxlength="90">
+      <label for="tName">Your name</label><input id="tName" required maxlength="80" autocomplete="name">
+    </fieldset>
+    <fieldset class="private">
+      <legend>Only for the organiser</legend><p class="small">Never shown on this website.</p>
+      <label for="tDesc">What is it about?</label><textarea id="tDesc" required maxlength="1000" rows="4"></textarea>
+      <label for="tMail">Email</label><input id="tMail" type="email" required maxlength="120" autocomplete="email">
+    </fieldset>
+    <div class="row"><button class="btn">Next: choose your seat</button><button type="button" class="btn line" data-close>Cancel</button></div>
+  </form>
+</dialog>
+
+<dialog id="doneDlg" aria-labelledby="doneTitle">
+  <h3 id="doneTitle"></h3><p id="doneText"></p>
+  <p class="small" id="doneDemo" hidden>This is a design preview: nothing was saved and no email was sent.</p>
+  <button class="btn" data-close>Done</button>
+</dialog>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="config.js"></script>
+<script src="hall3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
