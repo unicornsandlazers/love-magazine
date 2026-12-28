@@ -32,6 +32,7 @@ async function call(body) {
 }
 function apply(s) {
   state = { talks: s.talks, taken: s.taken };
+  known = true;
   Object.assign(CONFIG, { date: s.date, doors: s.doors, talkSlots: s.talkSlots });
 }
 const api = DEMO ? {
@@ -105,9 +106,27 @@ function drawTalks() {
     : `<li><h3>${esc(t.title)}</h3><p>${esc(t.speaker)}</p></li>`).join('')
     + '<li class="open"><p>Open slot</p><button class="btn" data-talk>Give a talk</button></li>'.repeat(n);
 }
+/* ---------- countdown to doors ---------- */
+let known = DEMO;                            // live: the date is only shown once the sheet has answered
+function doorsAt() {                         // the moment doors open, whatever time zone the visitor is in
+  const [y, m, d] = CONFIG.date.split('-').map(Number), [h, min] = CONFIG.doors.split(':').map(Number), utc = Date.UTC(y, m - 1, d, h, min || 0);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: CONFIG.timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(utc).map(x => [x.type, Number(x.value)]));
+  return utc - (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - utc);
+}
+function tick() {
+  const left = Math.ceil((doorsAt() - Date.now()) / 1000), el = $('countdown');
+  el.hidden = !known || !(left > -6 * 3600);  // gone six hours after doors open
+  if (el.hidden) return;
+  if (left <= 0) { el.innerHTML = '<dl><div><dd>Doors are open</dd></div></dl>'; return; }
+  const parts = [[Math.floor(left / 86400), 'day'], [Math.floor(left / 3600) % 24, 'hour'], [Math.floor(left / 60) % 60, 'minute'], [left % 60, 'second']];
+  el.innerHTML = `<p>Doors open in</p><dl>${parts.map(([n, w]) => `<div><dt>${w}${n === 1 ? '' : 's'}</dt><dd>${n}</dd></div>`).join('')}</dl>`;
+}
+setInterval(tick, 1000);
+
 function draw() {
-  $('date').textContent = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  $('date').textContent = known ? fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '\u00a0';
   $('time').textContent = CONFIG.doors;
+  tick();
   if (selected && status(SEATS.find(s => s.id === selected)) !== 'free') selected = null;
   drawTalks(); drawMap(); drawPanel();
   const a = availability(), free = SEATS.filter(s => status(s) === 'free').length;

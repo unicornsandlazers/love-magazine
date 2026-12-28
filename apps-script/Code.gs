@@ -1,7 +1,8 @@
 /**
  * Love Magazine: bookings, talk proposals and emails.
  * Lives in the Google Sheet (Extensions > Apps Script). Run setup() once, then deploy as a web app.
- * To start a new evening, change "Date" in the Evening sheet: old rows stay, the site starts empty.
+ * To start a NEW evening, change "Date" in the Evening sheet: old rows stay, the site starts empty.
+ * To MOVE the current evening with all its bookings, set MOVE_TO below and run moveEvening().
  */
 const SITE = 'https://unicornsandlazers.github.io/love-magazine/';
 const REGULAR = { Sofa: 4, Chair: 6, Stairs: 4, Balcony: 4 };
@@ -12,6 +13,8 @@ const SHEETS = {
   Talks: ['Proposed at', 'Evening', 'Title', 'Speaker', 'Status', 'About (private)', 'Email', 'Token'],
 };
 const TALK_STATUS = ['proposed', 'approved', 'declined', 'withdrawn'];
+
+const MOVE_TO = '2027-01-27';
 
 /* ---------- one-time setup ---------- */
 function setup() {
@@ -195,13 +198,56 @@ function sendReminders() {
   });
 }
 
+/* ---------- moving the evening to another date ----------
+   Keeps every seat and talk, then emails everyone the new date. Safe to run again: it only finishes what is left. */
+function moveEvening() {
+  const store = PropertiesService.getScriptProperties(), lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(MOVE_TO) || MOVE_TO < today_()) throw new Error('MOVE_TO must be a date from today on, such as 2027-01-27.');
+    const ev = evening_(), old = ev.Date; let job = JSON.parse(store.getProperty('move') || 'null');
+    if (job && job.to !== MOVE_TO && job.tokens.length) throw new Error('An earlier move to ' + job.to + ' is not finished. Set MOVE_TO back to that date and run this again first.');
+    if (old !== MOVE_TO) {
+      if (!job || job.to !== MOVE_TO || job.from !== old) {
+        if (rows_('Guests').concat(rows_('Talks')).some(x => x.Evening === MOVE_TO)) throw new Error('There are already bookings for ' + MOVE_TO + '. Nothing was changed.');
+        const tokens = guests_(ev).concat(talks_(ev)).map(x => x.Token).filter((t, i, all) => all.indexOf(t) === i);
+        if (MailApp.getRemainingDailyQuota() < tokens.length) throw new Error('Not enough emails left for today (' + tokens.length + ' needed). Nothing was changed. Try again tomorrow.');
+        job = { from: old, to: MOVE_TO, tokens: tokens };
+        store.setProperty('move', JSON.stringify(job));
+      }
+      ['Guests', 'Talks'].forEach(name => rows_(name).filter(x => x.Evening === old).forEach(x => {
+        sheet_(name).getRange(x.row, SHEETS[name].indexOf('Evening') + 1).setNumberFormat('@').setValue(MOVE_TO);
+        if (name === 'Guests') sheet_(name).getRange(x.row, SHEETS.Guests.indexOf('Reminder') + 1).setValue('');
+      }));
+      const row = rows_('Evening').find(x => x.Setting === 'Date').row;    // last, so the site switches once the rows are ready
+      sheet_('Evening').getRange(row, 2).setNumberFormat('@').setValue(MOVE_TO);
+      SpreadsheetApp.flush();
+    }
+    if (!job || job.to !== MOVE_TO) { console.log('The evening is already on ' + MOVE_TO + '. Nothing to do.'); return; }
+    const now = evening_(), guests = guests_(now), talks = talks_(now); let sent = 0;
+    job.tokens.slice().forEach(token => {
+      const g = guests.find(x => x.Token === token), t = talks.find(x => x.Token === token);
+      if (g || t) {
+        mail_((g || t).Email, 'New date: Love Magazine is on ' + day_(MOVE_TO), ['Hello ' + (g ? g.Name : t.Speaker) + ',', 'Love Magazine has moved from ' + day_(job.from) + ' to ' + day_(MOVE_TO) + '.',
+          (g ? 'Your seat stays the same: ' + seatName_(g.Seat) + '. ' : '') + (t ? 'Your talk “' + t.Title + '” moves with it.' : ''), 'You don’t need to do anything if the new date works for you.', details_(now)], token);
+        sent++;
+      }
+      job.tokens = job.tokens.filter(x => x !== token);
+      store.setProperty('move', JSON.stringify(job));
+    });
+    console.log('Done. The evening is on ' + MOVE_TO + ' with ' + guests.length + ' seats and ' + talks.length + ' talks. Emails sent now: ' + sent + '.');
+  } finally { lock.releaseLock(); }
+}
+
 /* ---------- mail ---------- */
 const esc_ = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const seatName_ = s => s.replace('-', ' ');
-function details_(ev) {
-  const d = ev.Date.split('-').map(Number), M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function day_(date) {
+  const d = date.split('-').map(Number), M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const D = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.UTC(d[0], d[1] - 1, d[2])).getUTCDay()];
-  return D + ' ' + d[2] + ' ' + M[d[1] - 1] + ' ' + d[0] + ', doors open at ' + ev.Doors + '.\n' + (ev.Address ? 'Address: ' + ev.Address : 'We will send you the address separately.');
+  return D + ' ' + d[2] + ' ' + M[d[1] - 1] + ' ' + d[0];
+}
+function details_(ev) {
+  return day_(ev.Date) + ', doors open at ' + ev.Doors + '.\n' + (ev.Address ? 'Address: ' + ev.Address : 'We will send you the address separately.');
 }
 function link_(token) {
   const p = PropertiesService.getScriptProperties(); let url = ScriptApp.getService().getUrl();

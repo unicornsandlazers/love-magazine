@@ -1,8 +1,9 @@
 // Date, doors and number of talks come from the Google Sheet once apiUrl is set; these are the preview values.
 const CONFIG = {
   apiUrl: 'https://script.google.com/macros/s/AKfycbwJlNIlS75VT3EgTc0BRYvgRA7AS6fPmhUPBA9TxltVCuH2rLQDP2a-GkYfdpwyHeRw/exec',              // Apps Script web app URL. Empty = design preview with sample data.
-  date: '2027-01-28',
+  date: '2027-01-27',
   doors: '18:00',
+  timeZone: 'Europe/Prague',  // for the countdown; same time as Brussels, Berlin or Paris
   talkSlots: 6,
 };
 
