@@ -1,6 +1,6 @@
 // Date, doors and number of talks come from the Google Sheet once apiUrl is set; these are the preview values.
 const CONFIG = {
-  apiUrl: '',              // Apps Script web app URL. Empty = design preview with sample data.
+  apiUrl: 'https://script.google.com/macros/s/AKfycbwJlNIlS75VT3EgTc0BRYvgRA7AS6fPmhUPBA9TxltVCuH2rLQDP2a-GkYfdpwyHeRw/exec',              // Apps Script web app URL. Empty = design preview with sample data.
   date: '2027-01-28',
   doors: '18:00',
   talkSlots: 6,
