@@ -86,14 +86,14 @@ function drawPanel() {
   const s = SEATS.find(x => x.id === selected), any = SEATS.some(x => status(x) === 'free'), seated = hall?.mode === 'seat';
   $('panel').innerHTML = s
     ? `<h3>${seatName(s)}</h3><p>${s.note || SECTIONS[s.section].note}</p>
-      ${hall ? `<button class="peek" id="sit"><canvas id="peek" width="640" height="400"></canvas><span>${EYE}${seated ? 'Back to the hall' : 'See the view from this seat'}</span></button>` : ''}
+      ${hall ? `<button class="btn look" id="sit">${EYE}${seated ? 'Back to the hall' : 'View from this seat'}</button>` : ''}
       <dl class="rows"><div><dt>Date</dt><dd>${fmt({ weekday: 'short', day: 'numeric', month: 'short' })}, doors ${esc(CONFIG.doors)}</dd></div></dl>
       <button class="btn" id="take">${draft ? 'Take this seat and send my talk' : 'Reserve this seat'}</button><p class="error" id="takeError" role="alert" hidden></p>`
     : any ? '<h3>Select a seat</h3><p>You can check the view of the stage from any seat before you reserve it.</p>'
     : `<h3>Fully booked</h3><p>${openTalks() ? 'The remaining seats are reserved for speakers. Give a talk to take one of them.' : 'If someone cancels, their seat becomes available here again.'}</p>`;
   if (!s) return;
   $('take').onclick = () => draft ? sendTalk() : openSeat(s);
-  if (hall) { hall.peek(s.id, $('peek')); $('sit').onclick = seated ? overview : sitDown; }
+  if (hall) $('sit').onclick = seated ? overview : sitDown;
 }
 function drawTalks() {
   const n = openTalks();

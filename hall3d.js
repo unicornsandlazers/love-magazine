@@ -14,14 +14,14 @@ function createHall(canvas, seats, { onPick, title, subtitle }) {
   renderer.shadowMap.autoUpdate = false;
   const scene = new T.Scene();
   scene.background = new T.Color('#ffffff');
-  const camera = new T.PerspectiveCamera(30, 1, 0.1, 200);
+  const camera = new T.PerspectiveCamera(30, 1, 0.5, 120);
 
   /* ---- helpers ---- */
   const mat = (color, rough = 0.8, extra) => new T.MeshStandardMaterial({ color, roughness: rough, ...extra });
   const M = {
-    wall: mat('#f7f7f8', 1), slat: mat('#ececee', 0.9), slatBack: mat('#cfcfd3', 1), steel: mat('#2b2b2e', 0.6),
-    slab: mat('#f4f4f5', 1), carpet: mat('#ebebed', 1), tread: mat('#f1f1f2', 0.9), string: mat('#dcdcdf', 0.9), sofa: mat('#d3d3d8', 1),
-    rug: mat('#dedee2', 1), stage: mat('#111113', 0.7), curtain: mat('#d9d9de', 1), glow: new T.MeshBasicMaterial({ color: '#ffffff' }),
+    slat: mat('#ececee', 0.9), slatBack: mat('#cfcfd3', 1), steel: mat('#2b2b2e', 0.6),
+    slab: mat('#e6e6ea', 1), carpet: mat('#ebebed', 1), tread: mat('#dfdfe4', 0.9), string: mat('#c6c6cd', 0.9), sofa: mat('#d3d3d8', 1),
+    rug: mat('#dedee2', 1), stage: mat('#111113', 0.7), glow: new T.MeshBasicMaterial({ color: '#ffffff' }),
     free: mat('#ffffff', 0.9), taken: mat('#1a1a1c', 0.8), held: mat('#c9c9ce', 1), on: mat('#4a7196', 0.8),
   };
   function add(parent, geo, m, x, y, z, ry = 0) {
@@ -57,10 +57,10 @@ function createHall(canvas, seats, { onPick, title, subtitle }) {
     s.scale.set(k, k, 1); s.renderOrder = onTop ? 6 : 3; return s;
   }
 
-  /* ---- shell: each wall hides itself when the camera is behind it ---- */
+  /* ---- floor and screen wall: the hall has no other walls; this one hides when the camera is behind it ---- */
   const walls = [];
   function wall(x, y, nx, nz) { const g = new T.Group(); scene.add(g); walls.push({ g, p: new T.Vector3(X(x), 0, Z(y)), n: new T.Vector3(nx, 0, nz) }); return g; }
-  const H = 9.4, floorShape = new T.Shape();
+  const H = 7, floorShape = new T.Shape();
   [[0, 0], [775, 0], [1090, 190], [1090, 1580], [0, 1580]].forEach(([x, y], i) => floorShape[i ? 'lineTo' : 'moveTo'](X(x), -Z(y)));
   const planks = picture(1024, 1024, (g, w, h) => {
     for (let i = 0; i < 16; i++) { let y = -((i * 397) % 500); while (y < h) { const l = 380 + ((i * 131 + y) % 200 + 200) % 200; g.fillStyle = `hsl(240 3% ${77 + ((i * 7 + Math.round(y)) % 9 + 9) % 9}%)`; g.fillRect(i * 64, y, 63, l - 2); y += l; } }
@@ -68,24 +68,6 @@ function createHall(canvas, seats, { onPick, title, subtitle }) {
   planks.wrapS = planks.wrapT = T.RepeatWrapping; planks.repeat.set(0.14, 0.14);
   const fg = new T.ExtrudeGeometry(floorShape, { depth: 0.35, bevelEnabled: false }); fg.rotateX(-Math.PI / 2);
   add(scene, fg, [new T.MeshStandardMaterial({ map: planks, roughness: 0.9 }), M.string], 0, -0.35, 0);
-
-  const left = wall(0, 875, 1, 0);
-  box(left, M.wall, X(-10), H / 2, Z(790), 0.2, H, 15.8);
-  const right = wall(1090, 970, -1, 0);
-  box(right, M.wall, X(1100), H / 2, Z(885), 0.2, H, 13.9);
-  for (let y = 250; y < 1250; y += 26) box(right, M.slat, X(1086), 4.1, Z(y), 0.08, 5.4, 0.13);
-  const back = wall(545, 1580, 0, -1);
-  box(back, M.wall, 0, H / 2, Z(1590), 10.9, H, 0.2);
-
-  const front = wall(390, 0, 0, 1);
-  const fs = new T.Shape(); fs.moveTo(X(0), 0); fs.lineTo(X(775), 0); fs.lineTo(X(775), H); fs.lineTo(X(0), H); fs.closePath();
-  const hole = new T.Path(); hole.moveTo(X(330), 0.15); hole.lineTo(X(680), 0.15); hole.lineTo(X(680), 5); hole.lineTo(X(330), 5); hole.closePath(); fs.holes.push(hole);
-  add(front, new T.ExtrudeGeometry(fs, { depth: 0.2, bevelEnabled: false }), M.wall, 0, 0, Z(-20));
-  const dusk = picture(8, 128, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#dfe3e8'); q.addColorStop(1, '#fafbfc'); g.fillStyle = q; g.fillRect(0, 0, w, h); });
-  add(front, new T.PlaneGeometry(3.5, 4.85), new T.MeshBasicMaterial({ map: dusk }), X(505), 2.57, Z(-14)).castShadow = false;
-  for (const x of [330, 505, 680]) box(front, M.steel, X(x), 2.57, Z(-6), 0.1, 4.85, 0.12);
-  box(front, M.steel, X(505), 5.45, Z(14), 5.1, 0.08, 0.08);
-  for (const c of [300, 710]) for (let i = 0; i < 5; i++) add(front, new T.CylinderGeometry(0.12, 0.14, 5.3, 10), M.curtain, X(c - 38 + i * 19), 2.75, Z(14 + (i % 2) * 7));
 
   const A = -0.543, sw = wall(932, 95, Math.sin(A), Math.cos(A));     // the angled screen wall
   const S = new T.Group(); S.position.set(X(932), 0, Z(95)); S.rotation.y = A; sw.add(S);
@@ -97,7 +79,7 @@ function createHall(canvas, seats, { onPick, title, subtitle }) {
     title.split(' ').forEach((t, i) => g.fillText(t, 80, 250 + i * 168)); g.font = `500 52px ${FONT}`; g.fillText(subtitle, 86, 610);
     g.fillStyle = '#4a7196'; g.beginPath(); g.arc(w - 110, 594, 26, 0, 7); g.fill();
   });
-  add(S, new T.PlaneGeometry(3.14, 1.77), new T.MeshBasicMaterial({ map: screenTex, toneMapped: false }), 0, 3.75, 0.23).castShadow = false;
+  add(S, new T.PlaneGeometry(3.14, 1.77), new T.MeshBasicMaterial({ map: screenTex, toneMapped: false }), 0, 3.75, 0.27).castShadow = false;
   const SCREEN = new T.Vector3(X(925), 3.7, Z(108));
 
   /* ---- stage ---- */
@@ -235,31 +217,22 @@ function createHall(canvas, seats, { onPick, title, subtitle }) {
     const id = hit(e); canvas.style.cursor = id && nodes.get(id).st === 'free' ? 'pointer' : 'grab';
   });
 
+  let last = null;   // number pins are only shown in the overview
   const api = {
     update(statusOf, selected) {
+      last = [statusOf, selected];
       for (const [id, n] of nodes) {
         n.st = statusOf(n.s); const on = id === selected, m = M[on ? 'on' : n.st];
         for (const p of n.parts) { p.material = m; p.castShadow = true; }
-        n.pin.visible = !on && n.st === 'free'; n.hot.visible = on;
+        n.pin.visible = mode === 'orbit' && !on && n.st === 'free'; n.hot.visible = mode === 'orbit' && on;
       }
       renderer.shadowMap.needsUpdate = true; wake();
     },
-    // Paints what the seat sees into a small 2D canvas, then puts the main view back before the browser shows a frame.
-    peek(id, out) {
-      const n = nodes.get(id), cam = new T.PerspectiveCamera(50, 1.6, 0.1, 200), w = canvas.clientWidth, h = Math.min(canvas.clientHeight, w / 1.6), pr = renderer.getPixelRatio();
-      cam.position.copy(n.eye); cam.lookAt(SCREEN); cam.updateMatrixWorld();
-      const hide = [n.g, ...labels, ...[...nodes.values()].flatMap(v => [v.pin, v.hot])].filter(o => o.visible);
-      hide.forEach(o => o.visible = false); cull(cam);
-      renderer.setViewport(0, 0, h * 1.6, h); renderer.render(scene, cam);
-      const g = out.getContext('2d'); out.width = 640; out.height = 400;
-      g.drawImage(canvas, 0, canvas.height - h * pr, h * 1.6 * pr, h * pr, 0, 0, 640, 400);
-      hide.forEach(o => o.visible = true); renderer.setViewport(0, 0, w, canvas.clientHeight); cull(camera); renderer.render(scene, camera);
-    },
     turn(a) { const o = camera.position.clone().sub(controls.target).applyAxisAngle(new T.Vector3(0, 1, 0), a); orbitTo(o); },
     zoom(k) { const o = camera.position.clone().sub(controls.target); o.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, o.length() * k))); orbitTo(o); },
-    home() { mode = 'orbit'; renderer.shadowMap.needsUpdate = true; for (const n of nodes.values()) n.g.visible = true; labels.forEach(l => l.visible = true); go(homePos(), HOME.target.clone(), 30); },
+    home() { mode = 'orbit'; renderer.shadowMap.needsUpdate = true; for (const n of nodes.values()) n.g.visible = true; labels.forEach(l => l.visible = true); if (last) api.update(...last); go(homePos(), HOME.target.clone(), 30); },
     sitIn(id) {
-      const n = nodes.get(id); mode = 'seat'; labels.forEach(l => l.visible = false);
+      const n = nodes.get(id); mode = 'seat'; labels.forEach(l => l.visible = false); if (last) api.update(...last);
       go(n.eye.clone(), SCREEN.clone().lerp(n.eye, 0.35), 52, () => { n.g.visible = false; renderer.shadowMap.needsUpdate = true; });
     },
     get mode() { return mode; },

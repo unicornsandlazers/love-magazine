@@ -64,10 +64,8 @@ details p{padding-bottom:14px;color:#3c3c42}
 aside{display:grid;gap:14px;align-content:start}
 aside .card{padding:20px}
 .ticket{display:grid;gap:10px;min-height:120px;align-content:start}.ticket p{color:var(--mute)}
-.peek{position:relative;display:block;width:100%;padding:0;border:0;border-radius:12px;overflow:hidden;background:#dcdce0;cursor:pointer;text-align:left}
-.peek canvas{display:block;width:100%;aspect-ratio:16/10}
-.peek span{display:flex;gap:9px;align-items:center;justify-content:center;min-height:46px;padding:8px 14px;background:var(--hot);color:#fff;font-weight:500}
-.peek:hover span{background:#3a5d7d}.peek svg{width:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
+.look{gap:9px;background:var(--hot);border-color:var(--hot)}.look:hover{background:#3a5d7d}
+.look svg{width:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8}
 .ticket .btn{width:100%}
 .rows div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}.rows dt{color:var(--mute)}.rows dd{font-weight:500}
 .big{font-size:44px;font-weight:600;letter-spacing:-.04em;line-height:1.1}
