@@ -101,8 +101,10 @@
       <legend>Only for the organiser</legend><p class="small">Never shown on this website.</p>
       <label for="tDesc">What is it about?</label><textarea id="tDesc" required maxlength="1000" rows="4"></textarea>
       <label for="tMail">Email</label><input id="tMail" type="email" required maxlength="120" autocomplete="email">
+      <label class="check" for="tSeat"><input id="tSeat" type="checkbox"><span>I already have a seat<small>You keep it. Use the same email you reserved with.</small></span></label>
     </fieldset>
-    <div class="row"><button class="btn">Next: choose your seat</button><button type="button" class="btn line" data-close>Cancel</button></div>
+    <p class="error" id="talkError" role="alert" hidden></p>
+    <div class="row"><button class="btn" id="talkGo">Next: choose your seat</button><button type="button" class="btn line" data-close>Cancel</button></div>
   </form>
 </dialog>
 

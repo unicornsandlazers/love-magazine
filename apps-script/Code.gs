@@ -3,6 +3,7 @@
  * Lives in the Google Sheet (Extensions > Apps Script). Run setup() once, then deploy as a web app.
  * To start a new evening, change "Date" in the Evening sheet: old rows stay, the site starts empty.
  */
+const SITE = 'https://unicornsandlazers.github.io/love-magazine/';
 const REGULAR = { Sofa: 4, Chair: 6, Stairs: 4, Balcony: 4 };
 const OVERFLOW = { Floor: 4 };              // opens to guests once the regular seats are gone
 const SHEETS = {
@@ -40,10 +41,11 @@ function doPost(e) {
   if (!lock.tryLock(20000)) return json_({ ok: false, error: 'The booking system is busy. Please try again.' });
   try {
     const b = JSON.parse(e.postData.contents);
-    if (b.action === 'reserve') reserve_(b);
-    else if (b.action === 'propose') propose_(b);
+    let result;
+    if (b.action === 'reserve') result = reserve_(b);
+    else if (b.action === 'propose') result = propose_(b);
     else throw new UserError('Unknown request.');
-    return json_({ ok: true, state: state_() });
+    return json_(Object.assign({ ok: true, state: state_() }, result));
   } catch (err) {
     if (!(err instanceof UserError)) console.error(err);
     return json_({ ok: false, error: err instanceof UserError ? err.message : 'Something went wrong. Please try again.', state: state_() });
@@ -96,9 +98,8 @@ function checkSeat_(ev, seat, speaker, openSlots) {
   const free = regular.filter(s => taken.indexOf(s) < 0).length, regularOpen = speaker ? free > 0 : free > openSlots;
   if ((floor.indexOf(seat) >= 0) === regularOpen) throw new UserError('This seat isn’t open right now. Please choose another one.');
 }
-function open_(ev, email) {
+function open_(ev) {
   if (today_() > ev.Date) throw new UserError('Bookings for this evening are closed.');
-  if (guests_(ev).some(g => g.Email === email)) throw new UserError('This email already has a seat. To change it, cancel with the link in your confirmation email first.');
 }
 const slots_ = ev => Math.max(0, Number(ev['Talk slots']) - talks_(ev).length);
 // A leading apostrophe keeps text such as "=1+1" from ever becoming a formula.
@@ -112,24 +113,34 @@ const now_ = () => Utilities.formatDate(new Date(), Session.getScriptTimeZone(),
 // The confirmation goes out before the row is saved: if it can't be sent, nothing is booked and the visitor can retry.
 function reserve_(b) {
   const ev = evening_(), name = text_(b.name, 80, 'name'), email = email_(b.email), seat = String(b.seat);
-  open_(ev, email); checkSeat_(ev, seat, false, slots_(ev));
+  open_(ev);
+  if (guests_(ev).some(g => g.Email === email)) throw new UserError('This email already has a seat. To change it, cancel with the link in your confirmation email first.');
+  checkSeat_(ev, seat, false, slots_(ev));
   const token = Utilities.getUuid();
-  mail_(email, 'Your seat at Love Magazine', ['Hello ' + name + ',', 'your seat is reserved: ' + seatName_(seat) + '.', details_(ev)], token);
+  mail_(email, 'Your seat at Love Magazine', ['Hello ' + name + ',', 'your seat is reserved: ' + seatName_(seat) + '.', details_(ev),
+    slots_(ev) ? 'Would you like to give a talk as well? Propose it any time at ' + SITE + ' and tick “I already have a seat”. Your seat stays yours.' : ''], token);
   add_('Guests', [now_(), ev.Date, seat, name, email, 'guest', 'active', '', token]);
   tell_(ev, 'New guest: ' + name, [name + ' (' + email + ') reserved ' + seatName_(seat) + '.']);
 }
 function propose_(b) {
   const ev = evening_(), title = text_(b.title, 90, 'title'), about = text_(b.about, 1000, 'what is it about'), name = text_(b.name, 80, 'name'), email = email_(b.email);
-  open_(ev, email);
+  open_(ev);
+  if (talks_(ev).some(t => t.Email === email)) throw new UserError('You have already proposed a talk for this evening. To change it, withdraw it with the link in your email first.');
   if (!slots_(ev)) throw new UserError('All talk slots have just been filled.');
-  const seat = String(b.seat || ''), full = guests_(ev).length >= seatIds_(REGULAR).length + seatIds_(OVERFLOW).length;
-  if (seat || !full) checkSeat_(ev, seat, true, 0);
-  const token = Utilities.getUuid();
-  mail_(email, 'We have your talk proposal', ['Hello ' + name + ',', 'thank you for proposing “' + title + '”. We will read it and let you know by email.', seat ? 'Your seat is held for you: ' + seatName_(seat) + '.' : '', details_(ev)], token);
+  // Someone who already has a seat always keeps it, whatever they picked this time.
+  const own = guests_(ev).find(g => g.Email === email);
+  if (b.hasSeat && !own) throw new UserError('We can’t find a seat under this email. Use the address you reserved with, or untick “I already have a seat”.');
+  const seat = own ? own.Seat : String(b.seat || ''), full = guests_(ev).length >= seatIds_(REGULAR).length + seatIds_(OVERFLOW).length;
+  if (!own && (seat || !full)) checkSeat_(ev, seat, true, 0);
+  const token = own ? own.Token : Utilities.getUuid();
+  mail_(email, 'We have your talk proposal', ['Hello ' + name + ',', 'thank you for proposing “' + title + '”. We will read it and let you know by email.', seat ? (own ? 'Your seat stays the same: ' : 'Your seat is held for you: ') + seatName_(seat) + '.' : '', details_(ev)], token);
   add_('Talks', [now_(), ev.Date, title, name, 'proposed', about, email, token]);
-  if (seat) add_('Guests', [now_(), ev.Date, seat, name, email, 'speaker', 'active', '', token]);
+  if (own) role_(own, 'speaker');
+  else if (seat) add_('Guests', [now_(), ev.Date, seat, name, email, 'speaker', 'active', '', token]);
   tell_(ev, 'New talk proposal: ' + title, [name + ' (' + email + ') proposes “' + title + '”.', about, 'To decide, set its Status in the Talks sheet to approved or declined: ' + SpreadsheetApp.getActive().getUrl()]);
+  return { seat: seat, kept: !!own };
 }
+const role_ = (g, role) => sheet_('Guests').getRange(g.row, SHEETS.Guests.indexOf('Role') + 1).setValue(role);
 
 /* ---------- organiser decides in the Talks sheet ---------- */
 function onTalkEdit(e) {
@@ -141,7 +152,7 @@ function onTalkEdit(e) {
   if (t.Status === 'approved') mail_(t.Email, 'Your talk is in the programme', ['Hello ' + t.Speaker + ',', '“' + t.Title + '” is now in the Love Magazine programme. You have ten minutes and a TV screen.', details_(ev)], t.Token);
   if (t.Status === 'declined') {
     const g = guests_(ev).find(x => x.Token === t.Token);
-    if (g) sheet_('Guests').getRange(g.row, SHEETS.Guests.indexOf('Role') + 1).setValue('guest');
+    if (g) role_(g, 'guest');
     mail_(t.Email, 'About your talk proposal', ['Hello ' + t.Speaker + ',', 'thank you for proposing “' + t.Title + '”. It won’t be part of this evening’s programme.', g ? 'We would still love to see you there. Your seat stays reserved: ' + seatName_(g.Seat) + '.' : ''], t.Token);
   }
 }
@@ -149,19 +160,25 @@ function onTalkEdit(e) {
 /* ---------- cancelling ---------- */
 function cancelPage_(token) {   // needs a click, because mail scanners open links on their own
   const g = rows_('Guests').find(x => x.Token === token && x.Status === 'active'), t = rows_('Talks').find(x => x.Token === token && (x.Status === 'proposed' || x.Status === 'approved'));
-  const what = [g && seatName_(g.Seat), t && 'your talk “' + t.Title + '”'].filter(Boolean).join(' and ');
-  const html = '<body style="font:17px/1.5 system-ui,sans-serif;max-width:32em;margin:12vh auto;padding:0 20px;color:#111113"><h1 style="font-size:28px">Love Magazine</h1><div id="m">'
-    + (what ? '<p>Cancel ' + esc_(what) + '?</p><button style="font:inherit;padding:12px 20px;border:0;border-radius:10px;background:#111113;color:#fff" onclick="this.disabled=true;google.script.run.withSuccessHandler(function(){m.textContent=\'Cancelled. Thank you for letting us know.\'}).withFailureHandler(function(){m.textContent=\'That did not work. Please open the link again.\'}).cancelByToken(' + esc_(JSON.stringify(token)) + ')">Yes, cancel</button>' : '<p>This booking has already been cancelled.</p>') + '</div></body>';
+  const button = (label, talkOnly, dark) => '<p><button style="font:inherit;padding:12px 20px;border:1px solid #111113;border-radius:10px;' + (dark ? 'background:#111113;color:#fff' : 'background:#fff;color:#111113') + '" onclick="go(' + talkOnly + ')">' + label + '</button></p>';
+  const seat = g && esc_(seatName_(g.Seat)), talk = t && 'your talk “' + esc_(t.Title) + '”';
+  const ask = g && t ? '<p>You have ' + seat + ' and ' + talk + '. What would you like to cancel?</p>' + button('Only my talk, I keep my seat', true, true) + button('Both my talk and my seat', false, false)
+    : g || t ? '<p>Cancel ' + (seat || talk) + '?</p>' + button('Yes, cancel', false, true)
+    : '<p>This booking has already been cancelled.</p>';
+  const html = '<body style="font:17px/1.5 system-ui,sans-serif;max-width:32em;margin:12vh auto;padding:0 20px;color:#111113"><h1 style="font-size:28px">Love Magazine</h1><div id="m">' + ask + '</div>'
+    + '<script>function go(talkOnly){var m=document.getElementById("m");m.textContent="One moment";google.script.run.withSuccessHandler(function(){m.textContent=talkOnly?"Your talk is withdrawn. Your seat is still yours.":"Cancelled. Thank you for letting us know."}).withFailureHandler(function(){m.textContent="That did not work. Please open the link again."}).cancelByToken(' + JSON.stringify(String(token)).replace(/</g, '\\u003c') + ',talkOnly)}</script></body>';
   return HtmlService.createHtmlOutput(html).setTitle('Love Magazine').addMetaTag('viewport', 'width=device-width,initial-scale=1');
 }
-function cancelByToken(token) {
+function cancelByToken(token, talkOnly) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     if (!token) return;
-    const g = rows_('Guests').find(x => x.Token === token && x.Status === 'active'), t = rows_('Talks').find(x => x.Token === token && (x.Status === 'proposed' || x.Status === 'approved'));
+    const own = rows_('Guests').find(x => x.Token === token && x.Status === 'active'), t = rows_('Talks').find(x => x.Token === token && (x.Status === 'proposed' || x.Status === 'approved'));
+    const g = talkOnly ? null : own;
+    if (talkOnly && own) role_(own, 'guest');
     if (g) sheet_('Guests').getRange(g.row, SHEETS.Guests.indexOf('Status') + 1).setValue('cancelled');
     if (t) sheet_('Talks').getRange(t.row, SHEETS.Talks.indexOf('Status') + 1).setValue('withdrawn');
-    if (g || t) tell_(evening_(), 'Cancelled: ' + (g ? g.Name : t.Speaker), [(g ? seatName_(g.Seat) + ' is free again. ' : '') + (t ? 'The talk “' + t.Title + '” is withdrawn and its slot is open.' : '')]);
+    if (g || t) tell_(evening_(), 'Cancelled: ' + (g ? g.Name : t.Speaker), [(g ? seatName_(g.Seat) + ' is free again. ' : '') + (t ? 'The talk “' + t.Title + '” is withdrawn and its slot is open.' : '') + (talkOnly && own ? ' They keep ' + seatName_(own.Seat) + '.' : '')]);
   } finally { lock.releaseLock(); }
 }
 
@@ -193,8 +210,8 @@ function link_(token) {
 }
 function mail_(to, subject, parts, token) {
   const p = parts.filter(Boolean), url = link_(token);
-  MailApp.sendEmail({ to: to, subject: subject, name: 'Love Magazine', body: p.concat('If your plans change, cancel here: ' + url).join('\n\n'),
-    htmlBody: '<div style="font:16px/1.55 Arial,sans-serif;color:#111113;max-width:34em">' + p.map(x => '<p>' + esc_(x).replace(/\n/g, '<br>') + '</p>').join('') + '<p style="color:#66666e">If your plans change, <a href="' + esc_(url) + '" style="color:#4a7196">cancel here</a> so someone else can have your seat.</p></div>' });
+  MailApp.sendEmail({ to: to, subject: subject, name: 'Love Magazine', body: p.concat('If your plans change, let us know here: ' + url).join('\n\n'),
+    htmlBody: '<div style="font:16px/1.55 Arial,sans-serif;color:#111113;max-width:34em">' + p.map(x => '<p>' + esc_(x).replace(/\n/g, '<br>') + '</p>').join('') + '<p style="color:#66666e">If your plans change, <a href="' + esc_(url) + '" style="color:#4a7196">cancel here</a> so someone else can take your place.</p></div>' });
 }
 function tell_(ev, subject, parts) {   // a failed note to the organiser must not undo a booking
   try { MailApp.sendEmail({ to: ev['Organiser email'], subject: '[Love Magazine] ' + subject, name: 'Love Magazine', body: parts.filter(Boolean).join('\n\n') }); } catch (err) { console.error(err); }

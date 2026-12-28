@@ -25,7 +25,8 @@ Po změně `Code.gs` je potřeba **Nasadit → Spravovat nasazení → upravit �
 ## Provoz
 
 - **Schválení řečníka:** v listu Talks změň Status na `approved` nebo `declined`. Řečník dostane mail. Odmítnutému zůstává místo jako divákovi.
-- **Zrušení hosta:** v listu Guests změň Status na `cancelled`. Hosté to umí sami odkazem v mailu.
+- **Divák, který chce přednášet:** na webu dá Give a talk a zaškrtne „I already have a seat“. Místo mu zůstane a v listu Guests se z něj stane `speaker`.
+- **Zrušení hosta:** v listu Guests změň Status na `cancelled`. Hosté to umí sami odkazem v mailu. Řečník si může vybrat, jestli ruší jen přednášku, nebo i místo.
 - **Připomínka:** odchází den předem dopoledne.
 - **Další večer:** změň Date v listu Evening. Staré řádky zůstanou, web začne znovu prázdný.
 - **Změna sedadel:** upravit je potřeba `SEATS` v `config.js` i `REGULAR` a `OVERFLOW` v `Code.gs`.

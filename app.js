@@ -28,6 +28,7 @@ async function call(body) {
   } catch { throw new Error('We couldn’t reach the booking system. Please try again in a moment.'); }
   if (r.state) apply(r.state);
   if (!r.ok) throw new Error(r.error);
+  return r;
 }
 function apply(s) {
   state = { talks: s.talks, taken: s.taken };
@@ -120,12 +121,16 @@ function draw() {
 /* ---------- actions ---------- */
 function openSeat(s) { $('seatTitle').textContent = `Reserve ${seatName(s)}`; $('seatError').hidden = true; $('seatDlg').showModal(); }
 function done(title, text) { $('doneTitle').textContent = title; $('doneText').textContent = text; $('doneDemo').hidden = !DEMO; $('doneDlg').showModal(); }
+// People who already have a seat skip the seat step and keep the one they have.
+function talkDone(r, seat) {
+  const mine = SEATS.find(s => s.id === (r?.seat || seat)), kept = r?.kept || !seat;
+  done('Your talk is in', `We will review it and get back to you by email.${mine ? ` ${seatName(mine)} ${kept ? 'stays yours' : 'is held for you'}.` : kept && $('tSeat').checked ? ' Your seat stays yours.' : ''}`);
+}
 async function sendTalk() {
-  const s = SEATS.find(x => x.id === selected);
-  if (!await busy($('take'), $('takeError') || $('hallNote'), () => api.propose({ ...draft, seat: selected || '' }))) return;
+  const seat = selected; let r;
+  if (!await busy($('take'), $('takeError') || $('hallNote'), async () => { r = await api.propose({ ...draft, seat: selected || '' }); })) return;
   if (hall?.mode === 'seat') overview();
-  draft = selected = null; $('talkForm').reset(); draw();
-  done('Your talk is in', `We will review it and get back to you by email.${s ? ` ${seatName(s)} is held for you.` : ''}`);
+  draft = selected = null; draw(); talkDone(r, seat); resetTalk();
 }
 $('seatForm').onsubmit = async e => {
   e.preventDefault();
@@ -133,12 +138,20 @@ $('seatForm').onsubmit = async e => {
   if (!await busy(e.submitter, $('seatError'), () => api.reserve({ seat: s.id, name: $('gName').value.trim(), email: $('gMail').value.trim() }))) return;
   if (hall?.mode === 'seat') overview();
   selected = null; e.target.reset(); $('seatDlg').close(); draw();
-  done(`${seatName(s)} is yours`, 'Your confirmation email has the address and a link to cancel. A reminder follows the day before.');
+  done(`${seatName(s)} is yours`, 'Your confirmation email has the address and a link to cancel. A reminder follows the day before.' + (openTalks() ? ' If you decide to give a talk later, you keep this seat.' : ''));
 };
-$('talkForm').onsubmit = e => {
+const talkLabel = () => { $('talkGo').textContent = $('tSeat').checked ? 'Send my talk' : 'Next: choose your seat'; $('talkError').hidden = true; };
+function resetTalk() { $('talkForm').reset(); talkLabel(); }
+$('tSeat').onchange = talkLabel;
+$('talkForm').onsubmit = async e => {
   e.preventDefault();
-  draft = { title: $('tTitle').value.trim(), about: $('tDesc').value.trim(), name: $('tName').value.trim(), email: $('tMail').value.trim() };
-  selected = null; $('talkDlg').close();
+  const talk = { title: $('tTitle').value.trim(), about: $('tDesc').value.trim(), name: $('tName').value.trim(), email: $('tMail').value.trim() };
+  if ($('tSeat').checked) {
+    let r;
+    if (!await busy($('talkGo'), $('talkError'), async () => { r = await api.propose({ ...talk, seat: '', hasSeat: true }); })) return;
+    $('talkDlg').close(); draw(); talkDone(r, ''); resetTalk(); return;
+  }
+  draft = talk; selected = null; $('talkDlg').close();
   if (SEATS.every(isTaken)) return sendTalk();
   draw(); $('hall').scrollIntoView();
 };
